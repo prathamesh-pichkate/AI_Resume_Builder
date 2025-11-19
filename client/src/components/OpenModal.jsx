@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Upload } from "lucide-react";
+import toast from "react-hot-toast";
 
 const OpenModal = ({
   onClose,
@@ -28,7 +29,9 @@ const OpenModal = ({
     if (resumeName.trim() === "") return;
 
     const formattedName = resumeName.trim().replace(/\s+/g, "-").toLowerCase();
-    if (mode === "upload" && !file) return alert("Please upload a PDF file.");
+    if (mode === "upload" && !file) {
+      return toast.error("Please upload a PDF file.");
+    }
 
     onSubmit({ name: formattedName, file });
     onClose();
@@ -98,7 +101,8 @@ const OpenModal = ({
             <button
               type="button"
               onClick={handleSubmit}
-              className="font-medium text-sm text-white bg-pink-500 w-36 h-10 rounded-r-md hover:bg-pink-600 transition"
+              disabled={mode === "upload" && !file}
+              className="font-medium text-sm text-white bg-pink-500 w-36 h-10 rounded-r-md hover:bg-pink-600 transition disabled:opacity-50"
             >
               {button}
             </button>
