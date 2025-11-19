@@ -1,20 +1,116 @@
-import React from "react";
+import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { UserPlus, Upload, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import OpenModal from "./OpenModal";
+import { useSelector, useDispatch } from "react-redux";
+import api from "../config/api";
+import toast from "react-hot-toast";
+import pdfToText from "react-pdftotext";
+import { setLoading } from "../app/features/authSlice";
 
-const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
-  const [createResumeModalOpen, setCreateResumeModalOpen] =
-    React.useState(false);
-  const [uploadResumeModalOpen, setUploadResumeModalOpen] =
-    React.useState(false);
-
+const DashboardHeroSection = () => {
+  const { user, token } = useSelector((state) => state.auth || {});
+  const [createResumeModalOpen, setCreateResumeModalOpen] = useState(false);
+  const [uploadResumeModalOpen, setUploadResumeModalOpen] = useState(false);
+  ``;
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+
+  // create resume handler: OpenModal -> returns { name }
+  const handleCreateSubmit = async ({ name }) => {
+    if (!token) return toast.error("Not authenticated");
+    try {
+      const { data } = await api.post(
+        "/api/resume/create",
+        { title: name },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      // After successful create, navigate to builder for the created resume
+      navigate(`/home/builder/${data.resume._id}`);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to create resume");
+    } finally {
+      setCreateResumeModalOpen(false);
+    }
+  };
+
+  const handleUploadSubmit = async ({ name, file }) => {
+    if (!token) return toast.error("Not authenticated");
+
+    // start loader via redux action
+    dispatch(setLoading(true));
+
+    try {
+      if (!file) {
+        toast.error("Please select a PDF to upload.");
+        dispatch(setLoading(false));
+        return;
+      }
+
+      // Depending on react-pdftotext API, it might accept File directly,
+      // or an ArrayBuffer/Uint8Array. Try the simple approach first:
+      let resumeText = "";
+
+      // Option A: pdfToText accepts File or Blob
+      try {
+        // many versions of client-side pdf extractors accept File
+        resumeText = await pdfToText(file);
+      } catch (errA) {
+        // Option B: convert to ArrayBuffer and pass that
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          // pass typed array if required
+          resumeText = await pdfToText(new Uint8Array(arrayBuffer));
+        } catch (errB) {
+          console.error("pdfToText failures:", errA, errB);
+          throw new Error(
+            "Failed to extract text from PDF on client. Consider using server-side parsing."
+          );
+        }
+      }
+
+      console.log(
+        "resume_text from dashboardHeroSection:",
+        resumeText?.slice?.(0, 200)
+      );
+
+      // post parsed text to backend AI endpoint (send JSON with resumeText)
+      const { data } = await api.post(
+        "/api/ai/upload-resume",
+        { title: name, resumeText },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      // Expect server to return created resume id
+      const id =
+        data?.resumeId || data?.resume?._id || data?.resumeIdFromServer;
+
+      dispatch(setLoading(false));
+      setUploadResumeModalOpen(false);
+
+      if (!id) {
+        toast.success("Uploaded, but couldn't get resume id from server.");
+        return;
+      }
+
+      toast.success("Resume uploaded and parsed.");
+      navigate(`/home/builder/${id}`);
+    } catch (error) {
+      console.error("uploadResume error:", error);
+      toast.error(
+        error?.response?.data?.message || error?.message || "Upload failed"
+      );
+      dispatch(setLoading(false));
+    }
+  };
 
   return (
     <div className="h-fit flex items-center justify-center py-6 text-white overflow-hidden relative">
-      {/* Decorative background elements */}
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute top-20 left-10 w-72 h-72 bg-pink-500/10 rounded-full blur-3xl"></div>
         <div className="absolute bottom-20 right-10 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl"></div>
@@ -22,14 +118,12 @@ const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
 
       <div className="container mx-auto px-6 md:px-12 lg:px-20 py-12 relative z-10">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-12 lg:gap-20">
-          {/* Left Section — Welcome Message */}
           <motion.div
             className="flex flex-col gap-6 max-w-2xl text-center lg:text-left"
             initial={{ y: 30, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ duration: 0.8, ease: "easeOut" }}
           >
-            {/* Badge */}
             <motion.div
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -45,7 +139,7 @@ const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
             <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold leading-tight">
               Hii, <br />
               <span className="text-4xl md:text-6xl lg:text-7xl text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-purple-500">
-                {userName}
+                {user?.name || "Prathamesh Pichkate"}
               </span>
             </h1>
 
@@ -55,7 +149,6 @@ const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
               suggestions.
             </p>
 
-            {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row gap-4 mt-6 justify-center lg:justify-start">
               <motion.button
                 onClick={() => setCreateResumeModalOpen(true)}
@@ -78,7 +171,6 @@ const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
               </motion.button>
             </div>
 
-            {/* Stats */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -100,7 +192,6 @@ const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
             </motion.div>
           </motion.div>
 
-          {/* Right Section — Illustration */}
           <motion.div
             className="relative w-full max-w-lg lg:max-w-xl flex items-center justify-center"
             initial={{ x: 50, opacity: 0 }}
@@ -127,10 +218,7 @@ const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
         <OpenModal
           mode="create"
           onClose={() => setCreateResumeModalOpen(false)}
-          onSubmit={({ name }) => {
-            navigate(`/app/builder/${name}`);
-            setCreateResumeModalOpen(false);
-          }}
+          onSubmit={handleCreateSubmit}
         />
       )}
 
@@ -139,12 +227,7 @@ const DashboardHeroSection = ({ userName = "Prathamesh Pichkate" }) => {
         <OpenModal
           mode="upload"
           onClose={() => setUploadResumeModalOpen(false)}
-          onSubmit={({ name, file }) => {
-            // You can handle file upload logic here
-            console.log("Uploaded file:", file);
-            navigate(`/app/builder/${name}`);
-            setUploadResumeModalOpen(false);
-          }}
+          onSubmit={handleUploadSubmit}
         />
       )}
     </div>

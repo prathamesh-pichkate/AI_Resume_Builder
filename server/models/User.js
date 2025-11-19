@@ -21,8 +21,8 @@ const userSchema = new mongoose.Schema(
 );
 
 // Hash password before saving
-userSchema.methods.comparePassword = function (candidatePassword) {
-  return bcrypt.compareSync(candidatePassword, this.password);
+userSchema.methods.comparePassword = async function (candidatePassword) {
+  return await bcrypt.compareSync(candidatePassword, this.password);
 };
 
 const User = mongoose.model("User", userSchema);

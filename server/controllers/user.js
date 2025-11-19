@@ -57,7 +57,6 @@ export const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    //Validate Login input
     const { error } = validateUserLogin(req.body);
     if (error) {
       return res
@@ -65,18 +64,17 @@ export const loginUser = async (req, res) => {
         .json({ message: error.details.map((d) => d.message).join(", ") });
     }
 
-    //check if user exist or not
     const user = await User.findOne({ email });
     if (!user) {
       return res.status(400).json({ message: "Invalid email or password" });
     }
 
-    //check if passwrod is correct or not
-    if (!user.comparePassword(password)) {
+    // IMPORTANT: await the comparePassword result
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
       return res.status(400).json({ message: "Invalid email or password" });
     }
 
-    //Generate token
     const token = generateTokenRegister(user);
 
     res.status(200).json({

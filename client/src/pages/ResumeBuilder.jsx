@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { dummyResumeData } from "../assets/assets";
+// import { dummyResumeData } from "../assets/assets";
+import toast from "react-hot-toast";
+import api from "../config/api";
 import {
   ArrowLeftIcon,
   Briefcase,
@@ -29,9 +31,11 @@ import SkillsForm from "../components/SkillsForm";
 // imports for PDF generation
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
+import { useSelector } from "react-redux";
 
 const ResumeBuilder = () => {
   const { resumeId } = useParams();
+  const { token } = useSelector((state) => state.auth || {});
 
   const [resumeData, setResumeData] = useState({
     _id: "",
@@ -40,7 +44,7 @@ const ResumeBuilder = () => {
     professional_summary: "",
     education: [],
     experience: [],
-    projects: [], // keep plural consistent
+    project: [], // keep plural consistent
     skills: [],
     template: "classic",
     accent_color: "#3B82F6",
@@ -50,10 +54,17 @@ const ResumeBuilder = () => {
   const [removeBackground, setRemoveBackground] = useState(false);
 
   const loadExistingResume = async () => {
-    const resume = dummyResumeData.find((r) => r._id === resumeId);
-    if (resume) {
-      setResumeData(resume);
-      document.title = `Editing Resume - ${resume.title}`;
+    try {
+      const { data } = await api.get(`/api/resume/get/${resumeId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (data.resume) {
+        setResumeData(data.resume);
+        document.title = data.resume.title;
+      }
+    } catch (error) {
+      toast.error("Error whle fetching resume data");
     }
   };
 
@@ -63,7 +74,33 @@ const ResumeBuilder = () => {
   }, [resumeId]);
 
   const changeResumeVisiblity = async () => {
-    setResumeData((prev) => ({ ...prev, public: !prev.public }));
+    try {
+      const formData = new FormData();
+
+      formData.append("resumeId", resumeId);
+
+      // Send FULL resumeData but only change the "public" flag
+      formData.append(
+        "resumeData",
+        JSON.stringify({
+          ...resumeData,
+          public: !resumeData.public,
+        })
+      );
+
+      const { data } = await api.put("/api/resume/update", formData, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      setResumeData((prev) => ({
+        ...prev,
+        public: !prev.public,
+      }));
+
+      toast.success("Resume visibility updated.");
+    } catch (error) {
+      console.log("Error saving resume visibility:", error);
+    }
   };
 
   // improved share with fallback to clipboard
@@ -74,7 +111,7 @@ const ResumeBuilder = () => {
     }
 
     // Construct a robust frontend url
-    const base = window.location.origin; // e.g. https://example.com
+    const base = window.location.origin;
     const resumeUrl = `${base}/view/${resumeData._id}`;
 
     // Try Web Share API first
@@ -112,6 +149,48 @@ const ResumeBuilder = () => {
     window.print();
   };
 
+  const saveResumeData = async () => {
+    try {
+      let updatedResumeData = structuredClone(resumeData);
+
+      // remove image object when uploading
+      if (resumeData.personal_info.image instanceof File) {
+        delete updatedResumeData.personal_info.image;
+      }
+
+      const formData = new FormData();
+      formData.append("resumeId", resumeId);
+      formData.append("resumeData", JSON.stringify(updatedResumeData));
+
+      if (removeBackground) {
+        formData.append("removeBackground", "yes");
+      }
+
+      if (resumeData.personal_info.image instanceof File) {
+        formData.append("image", resumeData.personal_info.image);
+      }
+
+      console.log(
+        "Image value:",
+        resumeData.personal_info.image,
+        "isFile?",
+        resumeData.personal_info.image instanceof File
+      );
+
+      const { data } = await api.put("/api/resume/update", formData, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      console.log("Save resume response:", data);
+
+      setResumeData(data.resume);
+
+      return data;
+    } catch (error) {
+      throw error;
+    }
+  };
+
   const sections = [
     { id: "personal", name: "Personal Info", icon: User },
     { id: "summary", name: "Summary", icon: FileText },
@@ -127,7 +206,7 @@ const ResumeBuilder = () => {
     <div className="mt-10">
       <div>
         <Link
-          to={"/app"}
+          to={"/home"}
           className="inline-flex gap-2 items-center text-slate-500 hover:text-slate-700 transition-all"
         >
           <ArrowLeftIcon className="w-4 h-4" /> Back to Dashboard
@@ -238,9 +317,13 @@ const ResumeBuilder = () => {
                 {activeSection.id === "project" && (
                   // pass the plural projects array so form edits update correctly
                   <ProjectForm
-                    data={resumeData.projects}
+                    data={
+                      Array.isArray(resumeData.project)
+                        ? resumeData.project
+                        : []
+                    }
                     onChange={(data) =>
-                      setResumeData((prev) => ({ ...prev, projects: data }))
+                      setResumeData((prev) => ({ ...prev, project: data }))
                     }
                   />
                 )}
@@ -253,6 +336,19 @@ const ResumeBuilder = () => {
                   />
                 )}
               </div>
+
+              <button
+                className="bg-gradient-to-br from-green-100 to-green-200 ring-green-300 text-green-600 ring hover:ring-green-400 transition-all rounded-md px-6 py-2 mt-6 text-sm"
+                onClick={() =>
+                  toast.promise(saveResumeData(), {
+                    loading: "Saving resume...",
+                    success: "Resume saved successfully!",
+                    error: "Error saving resume.",
+                  })
+                }
+              >
+                Save Changes
+              </button>
             </div>
           </div>
 

@@ -1,27 +1,31 @@
 import React from "react";
 import { Plus, Trash2 } from "lucide-react";
 
-const ProjectForm = ({ data, onChange }) => {
+const ProjectForm = ({ data = [], onChange }) => {
+  // ensure we always have an array to work with
+  const projects = Array.isArray(data) ? data : [];
+
   const addProject = () => {
     const newProject = {
       name: "",
       type: "",
       description: "",
     };
-    onChange([...data, newProject]);
+    onChange([...projects, newProject]);
   };
 
   const removeProject = (index) => {
-    const updated = data.filter((_, idx) => idx !== index);
+    const updated = projects.filter((_, idx) => idx !== index);
     onChange(updated);
   };
 
   const updateProject = (index, field, value) => {
-    const updated = data.map((edu, idx) =>
-      idx === index ? { ...edu, [field]: value } : edu
+    const updated = projects.map((proj, idx) =>
+      idx === index ? { ...proj, [field]: value } : proj
     );
     onChange(updated);
   };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -44,7 +48,11 @@ const ProjectForm = ({ data, onChange }) => {
       </div>
 
       <div className="space-y-4 mt-6">
-        {data.map((project, index) => (
+        {projects.length === 0 && (
+          <div className="text-sm text-gray-500">No projects yet. Add one!</div>
+        )}
+
+        {projects.map((project, index) => (
           <div
             key={index}
             className="p-4 border border-gray-200 rounded-lg space-y-3"

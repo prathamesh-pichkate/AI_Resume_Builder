@@ -9,7 +9,7 @@ const EducationForm = ({ data = [], onChange }) => {
       field: "",
       graduation_date: "",
       gpa: "",
-      notes: "", // optional additional field
+      notes: "",
     };
     onChange([...data, newEducation]);
   };
